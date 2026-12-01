@@ -43,35 +43,42 @@ export async function createInteraction(data, user) {
   const companyName = accountDoc.data().companyName;
   const loggedByName = user.name || user.email || 'System Sync';
 
-  // Run AI Engine Analysis
-  const analysis = await analyzeCommunication(messageText);
-
-  const enrichedActionMentions = await Promise.all(
-    (actionMentions || []).map(async (m) => {
-      const header = await generateTaskHeader(m.task || messageText);
-      return {
-        ...m,
-        taskHeader: header,
-        status: m.status || 'Task Assigned',
-        dueDate: m.dueDate || null,
-        priority: m.priority || 'Medium',
-        comments: m.comments || '',
-        completionDate: m.completionDate || null
-      };
-    })
-  );
-
+  // Run AI analysis, subject header generation, and associated task headers in parallel to minimize latency
   let cleanSubject = (subject || '').trim();
   const rawFirstLine = String(messageText || '').trim().split('\n')[0].slice(0, 50).trim();
-  if (!cleanSubject || cleanSubject === 'Interaction Note' || cleanSubject === rawFirstLine || cleanSubject === String(messageText || '').trim()) {
-    try {
-      const generated = await generateTaskHeader(messageText);
-      if (generated && generated !== 'Task Assignment') {
-        cleanSubject = generated;
-      }
-    } catch (e) {
-      console.error('Error generating clean subject:', e);
-    }
+  const needsSubjectGen =
+    !cleanSubject ||
+    cleanSubject === 'Interaction Note' ||
+    cleanSubject === rawFirstLine ||
+    cleanSubject === String(messageText || '').trim();
+
+  const [analysis, enrichedActionMentions, generatedSubject] = await Promise.all([
+    analyzeCommunication(messageText),
+    Promise.all(
+      (actionMentions || []).map(async (m) => {
+        const existingHeader = (m.taskHeader || '').trim();
+        const header = existingHeader || await generateTaskHeader(m.task || messageText);
+        return {
+          ...m,
+          taskHeader: header,
+          status: m.status || 'Task Assigned',
+          dueDate: m.dueDate || null,
+          priority: m.priority || 'Medium',
+          comments: m.comments || '',
+          completionDate: m.completionDate || null
+        };
+      })
+    ),
+    needsSubjectGen
+      ? generateTaskHeader(messageText).catch(e => {
+          console.error('Error generating clean subject:', e);
+          return null;
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (needsSubjectGen && generatedSubject && generatedSubject !== 'Task Assignment') {
+    cleanSubject = generatedSubject;
   }
   if (!cleanSubject) {
     cleanSubject = 'Interaction Note';
