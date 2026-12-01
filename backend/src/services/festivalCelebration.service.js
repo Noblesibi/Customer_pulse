@@ -601,7 +601,7 @@ async function _runSyncFestivalOccasionsForAccounts({ accountId = null, lookahea
         createdBy: userId
       };
 
-      writes.push(db.collection('celebrationEvents').doc(id).set(eventData));
+      writes.push(() => db.collection('celebrationEvents').doc(id).set(eventData));
       createdCount++;
       createdEvents.push({
         id,
@@ -612,10 +612,15 @@ async function _runSyncFestivalOccasionsForAccounts({ accountId = null, lookahea
     }
   }
 
-  // Execute in concurrent chunks
-  const chunkSize = 50;
+  // Execute in safe concurrent chunks without flooding the DB pool
+  const chunkSize = 15;
   for (let i = 0; i < writes.length; i += chunkSize) {
-    await Promise.all(writes.slice(i, i + chunkSize));
+    const results = await Promise.allSettled(writes.slice(i, i + chunkSize).map(fn => fn()));
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        console.warn('[FestivalSync] Write warning:', r.reason?.message || r.reason);
+      }
+    }
   }
 
   return {

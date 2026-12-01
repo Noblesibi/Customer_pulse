@@ -7,6 +7,7 @@ import { runRiskEngine } from '../services/riskEngine.service.js';
 import { NotificationEngine } from '../services/notification/NotificationEngine.js';
 import { getSystemDateString, getSystemTimeString } from '../utils/dateUtils.js';
 import { generateNextBestActions } from '../services/nba.service.js';
+import { syncFestivalOccasionsForAccounts } from '../services/festivalCelebration.service.js';
 import {
   recalculateEligibleOrganizers,
   processPolicySyncQueue,
@@ -517,8 +518,9 @@ router.post('/', (req, res, next) => {
       createdContacts.push(newContact);
     }
 
-    // Run initial health calculation
+    // Run initial health calculation & populate upcoming festival celebrations
     await calculateAccountHealth(accountId);
+    syncFestivalOccasionsForAccounts({ accountId, lookaheadDays: 90, userId: req.user?.uid || 'system' }).catch(() => { });
 
     // Notify of new account creation
     const notificationId = 'notif-' + Math.random().toString(36).substring(2, 11);
@@ -1575,9 +1577,10 @@ router.post('/bulk-import', requireRole(['Admin', 'Sales Manager']), async (req,
       }
     });
 
-    // Post-commit side effects: health calculation, activity log, and organizer recalculation
+    // Post-commit side effects: health calculation, festival celebrations, activity log, and organizer recalculation
     for (const accId of touchedAccountIds) {
       await calculateAccountHealth(accId).catch(() => { });
+      await syncFestivalOccasionsForAccounts({ accountId: accId, lookaheadDays: 90, userId: req.user?.uid || 'system' }).catch(() => { });
     }
 
     if (accountsCreated > 0 || accountsUpdated > 0 || contactsCreated > 0 || contactsUpdated > 0) {
