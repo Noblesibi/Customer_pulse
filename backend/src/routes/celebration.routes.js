@@ -44,7 +44,18 @@ router.use(authenticateToken);
 router.get('/', async (req, res) => {
   try {
     const { accountId, contactId, eventType, status, verificationStatus, sourceType } = req.query;
-    const events = await listCelebrations({ accountId, contactId, eventType, status, verificationStatus, sourceType });
+    let events = await listCelebrations({ accountId, contactId, eventType, status, verificationStatus, sourceType });
+
+    // Auto-bootstrap festivals & CRM occasions on first visit for newly created/imported accounts
+    if (accountId && events.length === 0 && !contactId && !eventType && !status && !verificationStatus && !sourceType) {
+      try {
+        const { syncFestivalOccasionsForAccounts } = await import('../services/festivalCelebration.service.js');
+        await syncFestivalOccasionsForAccounts({ accountId, lookaheadDays: 90, userId: req.user?.uid || 'system' });
+        events = await listCelebrations({ accountId });
+      } catch (syncErr) {
+        console.warn('[Celebrations] On-demand account festival sync warning:', syncErr.message);
+      }
+    }
 
     // For non-admins, filter to own accounts only (1. Account Owner, 2. Stakeholder Contact Owner)
     const isAdmin = req.user?.role === 'Admin' || req.user?.userType === 'Admin';
