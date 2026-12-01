@@ -6,10 +6,12 @@ import nestLogo from '../assets/nest-digital-logo.png';
 import nestIcon from '../assets/nest_icon.png';
 import { useStore } from '../store/index.js';
 import { formatDate, formatDateTime, formatNotificationTime } from '../utils/dateFormat.js';
+import { registerAndSubscribeWebPush, unsubscribeWebPush } from '../utils/webPush.js';
 
 export default function Navbar() {
   const {
     user,
+    token,
     logout,
     notifications,
     unreadNotificationsCount,
@@ -117,6 +119,98 @@ export default function Navbar() {
   const [activeToast, setActiveToast] = useState(null);
   const prevNotifIdsRef = useRef(new Set());
   const initialLoadRef = useRef(true);
+  const [desktopPermission, setDesktopPermission] = useState(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported'
+  );
+
+  const requestDesktopNotificationPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    if (window.Notification.permission === 'granted') {
+      setDesktopPermission('granted');
+      return 'granted';
+    }
+    if (window.Notification.permission === 'denied') {
+      setDesktopPermission('denied');
+      return 'denied';
+    }
+    try {
+      const result = await window.Notification.requestPermission();
+      setDesktopPermission(result);
+      if (result === 'granted') {
+        const authToken = token || localStorage.getItem('cp_token');
+        if (authToken) {
+          registerAndSubscribeWebPush(authToken);
+        }
+      }
+      return result;
+    } catch {
+      return 'denied';
+    }
+  };
+
+  // Auto-register Service Worker & Web Push subscription whenever permission is granted
+  useEffect(() => {
+    const authToken = token || localStorage.getItem('cp_token');
+    if (desktopPermission === 'granted' && user && authToken) {
+      registerAndSubscribeWebPush(authToken);
+    }
+  }, [desktopPermission, user, token]);
+
+  // Listen for Service Worker notification click navigation messages
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event) => {
+      if (event?.data?.type !== 'CP_PUSH_NAVIGATE') return;
+      const { user: liveUser, token: liveToken } = useStore.getState();
+      const isLoggedIn = Boolean(liveUser && (liveToken || localStorage.getItem('cp_token')));
+      if (!isLoggedIn) {
+        navigate('/');
+        return;
+      }
+      const { notif, url } = event.data;
+      if (notif && (notif.notificationId || notif.taskId || notif.interactionId || notif.accountId || notif.riskId)) {
+        handleNotificationClick(notif);
+      } else if (url) {
+        const cleanPath = String(url).replace(/^\/CustomerPulse/, '') || '/dashboard';
+        navigate(cleanPath);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, []);
+
+  const showDesktopNotification = (notif, notifKey) => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (window.Notification.permission !== 'granted') return;
+    // Show OS/Windows desktop popup whenever user is in another app or background tab
+    if (!document.hidden && document.hasFocus()) return;
+
+    try {
+      const title = notif.type ? `CustomerPulse — ${notif.type}` : 'CustomerPulse Notification';
+      const desktopNotif = new window.Notification(title, {
+        body: notif.message || 'You have a new notification in CustomerPulse.',
+        icon: '/CustomerPulse/nest_icon.png',
+        tag: `cp-notif-${notifKey}`,
+        silent: false,
+      });
+
+      desktopNotif.onclick = () => {
+        window.focus();
+        desktopNotif.close();
+        setActiveToast(null);
+
+        const { user: liveUser, token: liveToken } = useStore.getState();
+        const isLoggedIn = Boolean(liveUser && (liveToken || localStorage.getItem('cp_token')));
+        if (isLoggedIn) {
+          handleNotificationClick(notif);
+        } else {
+          navigate('/');
+        }
+      };
+    } catch (err) {
+      console.warn('[DesktopNotification] Could not display OS notification:', err?.message || err);
+    }
+  };
 
   useEffect(() => {
     fetchNotifications();
@@ -129,7 +223,7 @@ export default function Navbar() {
 
   const dismissedToastIdsRef = useRef(new Set());
 
-  // Show toast popup for new/unread incoming notifications
+  // Show in-app toast & Windows/OS desktop popup for new/unread incoming notifications
   useEffect(() => {
     if (!notifications || notifications.length === 0) return;
     const currentIds = new Set(notifications.map(n => n.notificationId || n.id || n._id));
@@ -152,6 +246,7 @@ export default function Navbar() {
       if (!dismissedToastIdsRef.current.has(notifKey)) {
         dismissedToastIdsRef.current.add(notifKey);
         setActiveToast(newNotif);
+        showDesktopNotification(newNotif, notifKey);
       }
     }
     prevNotifIdsRef.current = currentIds;
@@ -193,7 +288,9 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const authToken = token || localStorage.getItem('cp_token');
+    await unsubscribeWebPush(authToken).catch(() => {});
     logout();
     navigate('/login');
   };
@@ -388,7 +485,12 @@ export default function Navbar() {
         <div className="relative" ref={notifDropdownRef}>
           <button
             type="button"
-            onClick={() => setIsNotifOpen(!isNotifOpen)}
+            onClick={() => {
+              setIsNotifOpen(!isNotifOpen);
+              if (desktopPermission === 'default') {
+                requestDesktopNotificationPermission();
+              }
+            }}
             className="relative bg-slate-100 hover:bg-slate-200 p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors duration-150 cursor-pointer shadow-xs"
             title="Notifications"
           >
@@ -402,13 +504,36 @@ export default function Navbar() {
 
           {isNotifOpen && (
             <div className="absolute -right-12 sm:right-0 mt-3 w-[calc(100vw-32px)] sm:w-80 max-w-sm bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden" style={{ zIndex: 99999, backgroundColor: '#ffffff' }}>
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-white">
                 <span className="text-xs font-black text-black uppercase tracking-wider">Notifications</span>
-                {unreadNotificationsCount > 0 && (
-                  <span className="bg-danger/10 text-danger text-[10px] font-black px-2 py-0.5 rounded-full border border-danger/20">
-                    {unreadNotificationsCount} new
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {desktopPermission === 'default' && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        requestDesktopNotificationPermission();
+                      }}
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors cursor-pointer"
+                      title="Enable Windows desktop pop-ups while using other apps"
+                    >
+                      Enable Desktop Alerts
+                    </button>
+                  )}
+                  {desktopPermission === 'granted' && (
+                    <span
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      title="Windows desktop pop-ups are active when CustomerPulse is in the background"
+                    >
+                      Desktop Alerts On
+                    </span>
+                  )}
+                  {unreadNotificationsCount > 0 && (
+                    <span className="bg-danger/10 text-danger text-[10px] font-black px-2 py-0.5 rounded-full border border-danger/20">
+                      {unreadNotificationsCount} new
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 bg-white">
                 {notifications.length === 0 ? (

@@ -241,6 +241,17 @@ export async function createInteraction(data, user) {
       };
       await db.collection('notifications').doc(taskNotifId).set(notifDoc);
 
+      // Dispatch OS Web Push notification (works even if browser tab is closed)
+      import('./notification/PushService.js')
+        .then(({ sendPushToUser }) =>
+          sendPushToUser(mention.uid, {
+            title: 'CustomerPulse — Task Assigned',
+            body: message,
+            notif: notifDoc,
+          })
+        )
+        .catch(() => {});
+
       // Send email alert asynchronously
       sendTaskAssignmentEmail(mention.uid, {
         task: taskText,

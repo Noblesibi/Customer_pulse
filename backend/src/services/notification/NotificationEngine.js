@@ -1,6 +1,7 @@
 import { db } from '../../config/database.js';
 import { renderTemplate } from './TemplateEngine.js';
 import { triggerQueueProcessing } from './EmailScheduler.js';
+import { sendPushToUser } from './PushService.js';
 import { getSystemDateString, getSystemTimeString } from '../../utils/dateUtils.js';
 
 // Default notification preferences — used when a user has not configured their own
@@ -227,21 +228,30 @@ class NotificationEngineClass {
       } catch (e) {}
     }
 
-    // 6. Write in-app bell notification (preserves existing behaviour)
+    // 6. Write in-app bell notification & dispatch Web Push (works even when browser tab is closed)
     if (!options.skipInAppNotification) {
       const notifId = 'notif-' + Math.random().toString(36).substring(2, 11);
       const inAppMessage = payload.InAppMessage || `${eventType.replace(/_/g, ' ')} — ${payload.TaskTitle || payload.AnnouncementTitle || ''}`;
-      await db.collection('notifications').doc(notifId).set({
+      const notifDoc = {
         notificationId: notifId,
         toUserId: uid,
         type: eventType,
         message: inAppMessage,
         read: false,
         relatedTaskId: options.relatedTaskId || payload.TaskId || null,
+        accountId: options.relatedAccountId || payload.AccountId || null,
         date: getSystemDateString(),
         time: getSystemTimeString(),
         timestamp: new Date().toISOString()
-      });
+      };
+      await db.collection('notifications').doc(notifId).set(notifDoc);
+
+      // Fire-and-forget OS Web Push delivery
+      sendPushToUser(uid, {
+        title: `CustomerPulse — ${eventType.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}`,
+        body: inAppMessage,
+        notif: notifDoc,
+      }).catch(() => {});
     }
   }
 
