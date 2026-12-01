@@ -1298,34 +1298,7 @@ export default function BulkUploadModal({ isOpen, onClose }) {
                 </div>
               </div>
 
-              {importResult.organizerSync && (
-                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 w-full max-w-2xl mb-6 text-left shadow-xs">
-                  <div className="text-xs font-bold text-indigo-950 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4 text-indigo-600" />
-                    Automated Microsoft Teams Organizer Synchronization
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div className="bg-white rounded-lg p-2.5 border border-indigo-100">
-                      <div className="text-lg font-black text-indigo-700">{importResult.organizerSync.eligibleOrganizersCount || 0}</div>
-                      <div className="text-[10px] text-slate-500 font-semibold">Eligible Organizers</div>
-                    </div>
-                    <div className="bg-white rounded-lg p-2.5 border border-indigo-100">
-                      <div className="text-lg font-black text-emerald-700">
-                        {(importResult.organizerSync.retainedAuthorizedCount || 0) + (importResult.organizerSync.policyQueueSummary?.authorized || 0)}
-                      </div>
-                      <div className="text-[10px] text-slate-500 font-semibold">Policy Authorized</div>
-                    </div>
-                    <div className="bg-white rounded-lg p-2.5 border border-indigo-100">
-                      <div className="text-lg font-black text-amber-700">{importResult.organizerSync.revocationQueuedCount || 0}</div>
-                      <div className="text-[10px] text-slate-500 font-semibold">Revocations Processed</div>
-                    </div>
-                    <div className="bg-white rounded-lg p-2.5 border border-indigo-100">
-                      <div className="text-lg font-black text-rose-700">{importResult.organizerSync.unmatchedCount || 0}</div>
-                      <div className="text-[10px] text-slate-500 font-semibold">Unmatched Owners</div>
-                    </div>
-                  </div>
-                </div>
-              )}
+
               
               <div className="w-full max-w-2xl bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
                 <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 text-left">
