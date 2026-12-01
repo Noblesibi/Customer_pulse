@@ -2835,18 +2835,9 @@ Wishing you joy and congratulations on your special day! Best regards from our t
                     setGeneralError('Please resolve all validation errors before saving.');
                   }
                 }}
-                className="px-4 py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors cursor-pointer"
               >
                 Save as Draft
-              </button>
-              <button
-                type="button"
-                onClick={handleSendNow}
-                disabled={isSubmitting || isMarkingSent}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                Send Now
               </button>
             </div>
           </div>

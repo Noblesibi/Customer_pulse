@@ -34,6 +34,8 @@ export default function LogInteraction() {
 
   // Log Interaction Form States
   const [interactionSource, setInteractionSource] = useState('Outlook Mail');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState(null); // { type: 'success' | 'error', text: string }
   const [subject, setSubject] = useState('');
   const [interactionText, setInteractionText] = useState('');
   const [interactionDate, setInteractionDate] = useState(getCurrentKolkataDate());
@@ -381,24 +383,40 @@ export default function LogInteraction() {
       }
     });
 
-    // Leave subject empty when blank so backend Gemini AI generates a concise title from interactionText
-    const derivedSubject = subject.trim();
-    const res = await addInteraction({
-      accountId: targetAccountId,
-      contactId: targetContactId,
-      source: interactionSource,
-      subject: derivedSubject,
-      messageText: interactionText,
-      date: interactionDate,
-      time: interactionTime,
-      attachments: attachmentsList,
-      actionMentions: compiledActionMentions
-    });
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitStatus(null);
 
-    if (res) {
-      fetchActivityLogs();
-      fetchInteractions();
-      handleBack();
+    try {
+      // Leave subject empty when blank so backend Gemini AI generates a concise title from interactionText
+      const derivedSubject = subject.trim();
+      const res = await addInteraction({
+        accountId: targetAccountId,
+        contactId: targetContactId,
+        source: interactionSource,
+        subject: derivedSubject,
+        messageText: interactionText,
+        date: interactionDate,
+        time: interactionTime,
+        attachments: attachmentsList,
+        actionMentions: compiledActionMentions
+      });
+
+      if (res) {
+        setSubmitStatus({ type: 'success', text: 'Interaction saved and assigned successfully!' });
+        fetchActivityLogs();
+        fetchInteractions();
+        setTimeout(() => {
+          handleBack();
+        }, 650);
+      } else {
+        setSubmitStatus({ type: 'error', text: 'Failed to save interaction. Please try again.' });
+        setSubmitting(false);
+      }
+    } catch (err) {
+      console.error('Error saving interaction:', err);
+      setSubmitStatus({ type: 'error', text: err?.message || 'An error occurred while saving the interaction.' });
+      setSubmitting(false);
     }
   };
 
@@ -887,20 +905,40 @@ export default function LogInteraction() {
           </div>
 
           {/* Form Actions */}
+          {submitStatus && (
+            <div className={`px-4 py-3 rounded-xl text-xs font-bold border ${
+              submitStatus.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}>
+              {submitStatus.text}
+            </div>
+          )}
           <div className="border-t border-slate-800 pt-6 flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={handleBack}
-              className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg px-6 py-3 border border-slate-700/50 cursor-pointer active:scale-98 transition-all"
+              disabled={submitting}
+              className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg px-6 py-3 border border-slate-700/50 cursor-pointer active:scale-98 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="bg-primary hover:bg-blue-600 text-xs text-white font-semibold rounded-lg px-8 py-3 shadow-lg active:scale-98 transition-all cursor-pointer flex items-center gap-2"
+              disabled={submitting}
+              className="bg-primary hover:bg-blue-600 text-xs text-white font-semibold rounded-lg px-8 py-3 shadow-lg active:scale-98 transition-all cursor-pointer flex items-center gap-2 disabled:opacity-70 disabled:cursor-wait"
             >
-              <Send className="w-4 h-4 text-white" />
-              Save & Assign Interaction
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 text-white animate-spin" />
+                  {submitStatus?.type === 'success' ? 'Saved! Redirecting...' : 'Saving & Assigning...'}
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4 text-white" />
+                  Save & Assign Interaction
+                </>
+              )}
             </button>
           </div>
         </form>
