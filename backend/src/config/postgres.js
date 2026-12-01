@@ -60,7 +60,9 @@ const tableMap = {
   organizerapprovalhistory: 'OrganizerApprovalHistory',
   synccheckpoints: 'SyncCheckpoints',
   communicationreviewqueue: 'CommunicationReviewQueue',
-  airecommendations: 'AiRecommendations'
+  airecommendations: 'AiRecommendations',
+  pushsubscriptions: 'PushSubscriptions',
+  systemconfig: 'SystemConfig'
 };
 
 // Map collection names to primary key fields
@@ -102,7 +104,9 @@ const keyFields = {
   risk_rules: 'id',
   risk_flags: 'id',
   journeyhistory: 'id',
-  risk_notifications: 'id'
+  risk_notifications: 'id',
+  pushsubscriptions: 'subscriptionId',
+  systemconfig: 'configKey'
 };
 
 /**
@@ -1162,6 +1166,26 @@ async function initializeDatabase() {
         "tokenExpiry" VARCHAR(100),
         "scope" TEXT,
         "status" VARCHAR(40) DEFAULT 'ACTIVE',
+        "createdAt" VARCHAR(50),
+        "updatedAt" VARCHAR(50)
+      )`,
+      `CREATE TABLE IF NOT EXISTS "PushSubscriptions" (
+        "subscriptionId" VARCHAR(100) PRIMARY KEY,
+        "userId" VARCHAR(100) NOT NULL,
+        "endpoint" TEXT NOT NULL,
+        "p256dh" TEXT NOT NULL,
+        "auth" TEXT NOT NULL,
+        "userAgent" TEXT NULL,
+        "createdAt" VARCHAR(50),
+        "updatedAt" VARCHAR(50)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_pushsub_user ON "PushSubscriptions"("userId")`,
+      `CREATE TABLE IF NOT EXISTS "SystemConfig" (
+        "configKey" VARCHAR(100) PRIMARY KEY,
+        "publicKey" TEXT NULL,
+        "privateKey" TEXT NULL,
+        "subject" VARCHAR(255) NULL,
+        "value" TEXT NULL,
         "createdAt" VARCHAR(50),
         "updatedAt" VARCHAR(50)
       )`

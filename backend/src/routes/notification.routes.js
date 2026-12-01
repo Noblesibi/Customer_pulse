@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { db } from '../config/database.js';
 import { authenticateToken } from '../middleware/auth.middleware.js';
+import {
+  getVapidPublicKey,
+  savePushSubscription,
+  removePushSubscription,
+} from '../services/notification/PushService.js';
 
 const router = Router();
 
@@ -153,6 +158,59 @@ router.put('/read-all', async (req, res) => {
     return res.json({ message: 'All notifications marked as read' });
   } catch (error) {
     console.error('Error marking all notifications read:', error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/notifications/push/vapid-public-key
+ * Returns the VAPID public key used by the browser PushManager.
+ */
+router.get('/push/vapid-public-key', async (req, res) => {
+  try {
+    const publicKey = await getVapidPublicKey();
+    return res.json({ publicKey });
+  } catch (error) {
+    console.error('[PushRoutes] Error fetching VAPID public key:', error);
+    return res.status(500).json({ error: 'Failed to load Web Push public key' });
+  }
+});
+
+/**
+ * POST /api/notifications/push/subscribe
+ * Saves the authenticated user's browser PushSubscription.
+ */
+router.post('/push/subscribe', async (req, res) => {
+  try {
+    const { subscription } = req.body || {};
+    if (!subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
+      return res.status(400).json({ error: 'Valid push subscription object is required' });
+    }
+    const saved = await savePushSubscription(
+      req.user.uid,
+      subscription,
+      req.headers['user-agent'] || ''
+    );
+    return res.status(201).json({ ok: true, subscriptionId: saved.subscriptionId });
+  } catch (error) {
+    console.error('[PushRoutes] Error saving push subscription:', error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/notifications/push/unsubscribe
+ * Removes a browser PushSubscription endpoint.
+ */
+router.post('/push/unsubscribe', async (req, res) => {
+  try {
+    const { endpoint } = req.body || {};
+    if (endpoint) {
+      await removePushSubscription(endpoint);
+    }
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('[PushRoutes] Error removing push subscription:', error);
     return res.status(500).json({ error: error.message });
   }
 });
