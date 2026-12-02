@@ -235,8 +235,14 @@ export default function Dashboard() {
         if (repText.startsWith('Decline Reason:')) {
           return { label: 'Decline Reason', text: repText.replace('Decline Reason:', '').trim() };
         }
-        if (repText.startsWith('Forwarded Task Note:')) {
-          return { label: 'Forwarding Note', text: repText.replace('Forwarded Task Note:', '').trim() };
+        if (repText.startsWith('Forwarded Task Note')) {
+          return { label: 'Forwarding Note', text: repText.replace(/^Forwarded Task Note[^:]*:/i, '').trim() };
+        }
+        if (repText.startsWith('Status Update')) {
+          return { label: 'Status Note', text: repText.replace(/^Status Update[^:]*:/i, '').trim() };
+        }
+        if (repText.startsWith('[Task ')) {
+          return { label: 'Status Note', text: repText.replace(/^\[Task [^\]]+\]\s*Note:\s*/i, '').trim() };
         }
       }
     }
@@ -2086,8 +2092,8 @@ export default function Dashboard() {
               const { task } = acceptModalState;
               const taskKey = task.isInteractionTask ? `${task.interactionId}-${task.uid}` : task.taskId;
               if (task.isInteractionTask) {
-                const ok = await updateTaskStatus(task.interactionId, task.uid, 'Accept');
-                if (ok) { if (acceptNote.trim()) await replyToInteraction(task.interactionId, `Acceptance Note: ${acceptNote}`); fetchInteractions(); }
+                const ok = await updateTaskStatus(task.interactionId, task.uid, 'Accept', acceptNote.trim());
+                if (ok) { fetchInteractions(); }
               } else {
                 const ok = await updateStaffTaskStatus(task.taskId, 'Accept', '', acceptNote.trim());
                 if (ok) fetchStaffTasks('assigned-to-me');
@@ -2124,8 +2130,8 @@ export default function Dashboard() {
               const { task } = declineModalState;
               const taskKey = task.isInteractionTask ? `${task.interactionId}-${task.uid}` : task.taskId;
               if (task.isInteractionTask) {
-                const ok = await updateTaskStatus(task.interactionId, task.uid, 'Decline');
-                if (ok) { if (declineReason.trim()) await replyToInteraction(task.interactionId, `Decline Reason: ${declineReason}`); fetchInteractions(); }
+                const ok = await updateTaskStatus(task.interactionId, task.uid, 'Decline', declineReason.trim());
+                if (ok) { fetchInteractions(); }
               } else {
                 const ok = await updateStaffTaskStatus(task.taskId, 'Decline', '', declineReason.trim());
                 if (ok) fetchStaffTasks('assigned-to-me');

@@ -153,7 +153,18 @@ function getSpecificTouchpointReason(tp) {
 
 export default function AccountHealthTab({ account, overdueTasks = [], openTasks = [], risks = [], contacts = [], interactions = [], onRecalculate }) {
   const { user, token, showActivityToast } = useStore();
-  const isAdmin = user?.role === 'Admin' || user?.userType === 'Admin' || user?.position?.toLowerCase().includes('admin') || user?.name?.toLowerCase().includes('admin');
+  const isAdmin = user?.role === 'Admin' || user?.userType === 'Admin';
+  const isAccountOwner = useMemo(() => {
+    if (!user || !account) return false;
+    const uid = String(user.uid || user.id || '').trim();
+    const email = String(user.email || '').trim().toLowerCase();
+    const name = String(user.name || '').trim().toLowerCase();
+    if (uid && account.ownerId && String(account.ownerId).trim() === uid) return true;
+    if (email && account.ownerEmail && String(account.ownerEmail).trim().toLowerCase() === email) return true;
+    if (name && account.ownerName && String(account.ownerName).trim().toLowerCase() === name) return true;
+    return false;
+  }, [user, account]);
+  const canCustomizeScoring = isAdmin || isAccountOwner;
   const accId = account?.accountId || account?.id;
   const API_BASE = '/CustomerPulse/api';
 
@@ -635,14 +646,16 @@ export default function AccountHealthTab({ account, overdueTasks = [], openTasks
           </div>
         </div>
         
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={() => setShowConfigModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-800 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
-          >
-            <Settings className="w-4 h-4" /> Customize scoring
-          </button>
-        </div>
+        {canCustomizeScoring && (
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={() => setShowConfigModal(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-800 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+            >
+              <Settings className="w-4 h-4" /> Customize scoring
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

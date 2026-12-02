@@ -1026,13 +1026,28 @@ export default function Risks() {
             Risk categories
           </button>
 
-          <button
-            onClick={() => setShowConfigureRules(true)}
-            className="bg-white hover:bg-gray-50 text-sm font-medium text-black px-3 py-1.5 rounded-md flex items-center gap-1.5 border border-gray-300 transition-colors shadow-sm cursor-pointer"
-          >
-            <Settings className="w-3.5 h-3.5" />
-            Configure rules
-          </button>
+          {(() => {
+            const isAdminUser = user?.role === 'Admin' || user?.userType === 'Admin';
+            const uid = String(user?.uid || user?.id || '').trim();
+            const email = String(user?.email || '').trim().toLowerCase();
+            const name = String(user?.name || '').trim().toLowerCase();
+            const allAccs = [...(portfolioAccounts || []), ...(accounts || [])];
+            const ownsAnyAccount = allAccs.some(a =>
+              (uid && a?.ownerId && String(a.ownerId).trim() === uid) ||
+              (email && a?.ownerEmail && String(a.ownerEmail).trim().toLowerCase() === email) ||
+              (name && a?.ownerName && String(a.ownerName).trim().toLowerCase() === name)
+            );
+            if (!isAdminUser && !ownsAnyAccount) return null;
+            return (
+              <button
+                onClick={() => setShowConfigureRules(true)}
+                className="bg-white hover:bg-gray-50 text-sm font-medium text-black px-3 py-1.5 rounded-md flex items-center gap-1.5 border border-gray-300 transition-colors shadow-sm cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                Configure rules
+              </button>
+            );
+          })()}
         </div>
       </div>
 

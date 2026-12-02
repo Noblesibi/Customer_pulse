@@ -373,13 +373,12 @@ export default function StaffTasks() {
         task.originalInteraction.interactionId,
         task.uid,
         'Accept',
-        '',
         acceptNote.trim() ? `Acceptance Note: ${acceptNote.trim()}` : 'Accepted Task'
       );
       if (ok) {
         fetchInteractions();
         if (selectedTask && selectedTask.taskId === task.taskId) {
-          setSelectedTask(prev => ({ ...prev, status: 'Accept' }));
+          setSelectedTask(prev => ({ ...prev, status: 'Accept', acceptNote: acceptNote.trim() }));
           const updatedReplies = await fetchReplies(task.originalInteraction.interactionId);
           setReplies(updatedReplies || []);
         }
@@ -396,7 +395,7 @@ export default function StaffTasks() {
       if (ok) {
         fetchStaffTasks(activeTab);
         if (selectedTask && selectedTask.taskId === task.taskId) {
-          setSelectedTask(prev => ({ ...prev, status: 'Accept' }));
+          setSelectedTask(prev => ({ ...prev, status: 'Accept', acceptNote: acceptNote.trim() }));
           const updatedReplies = await fetchStaffTaskReplies(task.taskId);
           setReplies(updatedReplies);
         }
@@ -415,13 +414,12 @@ export default function StaffTasks() {
         task.originalInteraction.interactionId,
         task.uid,
         'Decline',
-        '',
         `Decline Reason: ${declineReason.trim()}`
       );
       if (ok) {
         fetchInteractions();
         if (selectedTask && selectedTask.taskId === task.taskId) {
-          setSelectedTask(prev => ({ ...prev, status: 'Decline' }));
+          setSelectedTask(prev => ({ ...prev, status: 'Decline', declineReason: declineReason.trim() }));
           const updatedReplies = await fetchReplies(task.originalInteraction.interactionId);
           setReplies(updatedReplies || []);
         }
@@ -438,7 +436,7 @@ export default function StaffTasks() {
       if (ok) {
         fetchStaffTasks(activeTab);
         if (selectedTask && selectedTask.taskId === task.taskId) {
-          setSelectedTask(prev => ({ ...prev, status: 'Decline' }));
+          setSelectedTask(prev => ({ ...prev, status: 'Decline', declineReason: declineReason.trim() }));
           const updatedReplies = await fetchStaffTaskReplies(task.taskId);
           setReplies(updatedReplies);
         }
@@ -468,14 +466,11 @@ export default function StaffTasks() {
         task.originalInteraction.interactionId,
         task.uid,
         'Forwarded',
-        forwardReason.trim(),
+        finalNote,
         targetUser.uid,
         targetUser.name
       );
       if (ok) {
-        if (forwardReason.trim() || forwardFile) {
-          await replyToInteraction(task.originalInteraction.interactionId, finalNote);
-        }
         fetchInteractions();
         if (selectedTask && selectedTask.taskId === task.taskId) {
           setSelectedTask(null);
@@ -1200,12 +1195,14 @@ export default function StaffTasks() {
                       </div>
                       <span className="text-[10px] bg-primary/10 text-primary border border-primary/20 px-2.5 py-0.5 rounded-full font-extrabold">
                         {(() => {
-                          const noteTexts = [
-                            selectedTask.acceptNote ? `Acceptance Note: ${selectedTask.acceptNote}` : null,
-                            selectedTask.completionNote && !replies.some(r => (r.text || '').startsWith('Task Completion Note:')) ? `Task Completion Note: ${selectedTask.completionNote}` : null,
-                            selectedTask.declineReason ? `Decline Reason: ${selectedTask.declineReason}` : null
-                          ].filter(Boolean);
-                          const total = replies.length + noteTexts.length;
+                          const candidateNotes = [
+                            selectedTask.acceptNote ? { text: selectedTask.acceptNote, prefix: 'Acceptance Note:' } : null,
+                            selectedTask.forwardReason ? { text: selectedTask.forwardReason, prefix: 'Forwarded Task Note' } : null,
+                            selectedTask.completionNote ? { text: selectedTask.completionNote, prefix: 'Task Completion Note:' } : null,
+                            selectedTask.declineReason ? { text: selectedTask.declineReason, prefix: 'Decline Reason:' } : null,
+                            selectedTask.statusNote ? { text: selectedTask.statusNote, prefix: 'Status Update' } : null
+                          ].filter(Boolean).filter(n => !replies.some(r => (r.text || '').startsWith(n.prefix) || (r.text || '').includes(n.text)));
+                          const total = replies.length + candidateNotes.length;
                           return `${total} ${total === 1 ? 'Reply' : 'Replies'}`;
                         })()}
                       </span>
@@ -1216,19 +1213,21 @@ export default function StaffTasks() {
                       {(() => {
                         const extraNotes = [];
                         const noteTexts = [
-                          selectedTask.acceptNote ? { label: `Acceptance Note: ${selectedTask.acceptNote}`, matchPrefix: 'Acceptance Note:' } : null,
-                          selectedTask.completionNote ? { label: `Task Completion Note: ${selectedTask.completionNote}`, matchPrefix: 'Task Completion Note:' } : null,
-                          selectedTask.declineReason ? { label: `Decline Reason: ${selectedTask.declineReason}`, matchPrefix: 'Decline Reason:' } : null
+                          selectedTask.acceptNote ? { label: `Acceptance Note: ${selectedTask.acceptNote}`, raw: selectedTask.acceptNote, matchPrefix: 'Acceptance Note:' } : null,
+                          selectedTask.forwardReason ? { label: `Forwarded Task Note: ${selectedTask.forwardReason}`, raw: selectedTask.forwardReason, matchPrefix: 'Forwarded Task Note' } : null,
+                          selectedTask.completionNote ? { label: `Task Completion Note: ${selectedTask.completionNote}`, raw: selectedTask.completionNote, matchPrefix: 'Task Completion Note:' } : null,
+                          selectedTask.declineReason ? { label: `Decline Reason: ${selectedTask.declineReason}`, raw: selectedTask.declineReason, matchPrefix: 'Decline Reason:' } : null,
+                          selectedTask.statusNote ? { label: `Status Update (${selectedTask.status || 'Updated'}): ${selectedTask.statusNote}`, raw: selectedTask.statusNote, matchPrefix: 'Status Update' } : null
                         ].filter(Boolean);
 
-                        noteTexts.forEach(({ label, matchPrefix }, idx) => {
-                          if (!replies.some(r => (r.text || '').startsWith(matchPrefix))) {
+                        noteTexts.forEach(({ label, raw, matchPrefix }, idx) => {
+                          if (!replies.some(r => (r.text || '').startsWith(matchPrefix) || (r.text || '').includes(raw)) && !extraNotes.some(e => e.text.includes(raw))) {
                             extraNotes.push({
                               replyId: `note-${idx}`,
                               authorName: selectedTask.assignedToName || 'Staff Member',
                               authorUid: selectedTask.assignedToUid,
                               text: label,
-                              timestamp: new Date().toISOString()
+                              timestamp: selectedTask.updatedAt || selectedTask.timestamp || new Date().toISOString()
                             });
                           }
                         });

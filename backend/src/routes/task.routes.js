@@ -536,6 +536,15 @@ router.put('/:id/status', async (req, res) => {
     }
 
     const nowStatusIso = new Date().toISOString();
+    const displayStatusForNote =
+      (status === 'Accept' || status === 'accept' || status === 'in progress') ? 'Accepted' :
+      (status === 'Decline' || status === 'decline') ? 'Declined' :
+      (status === 'Complete' || status === 'completed') ? 'Completed' :
+      (status === 'Forward' || status === 'forwarded') ? 'Forwarded' :
+      status;
+
+    const rawStatusNote = String(note || completionNote || '').trim();
+
     const updates = {
       status,
       updatedAt: nowStatusIso,
@@ -544,16 +553,39 @@ router.put('/:id/status', async (req, res) => {
     if (completionNote !== undefined) {
       updates.completionNote = completionNote;
     }
+    if (rawStatusNote) {
+      updates.statusNote = rawStatusNote;
+      if (displayStatusForNote === 'Accepted') updates.acceptNote = rawStatusNote;
+      else if (displayStatusForNote === 'Declined') updates.declineReason = rawStatusNote;
+      else if (displayStatusForNote === 'Forwarded') updates.forwardReason = rawStatusNote;
+      else if (displayStatusForNote === 'Completed' && !updates.completionNote) updates.completionNote = rawStatusNote;
+    }
 
-    // Add note as a task reply if provided
-    if (note && note.trim()) {
+    // Persist every status-change note as a formatted reply in Replies & Notes Updates
+    if (rawStatusNote) {
+      const hasPrefix = /^(Acceptance Note:|Decline Reason:|Task Completion Note:|Forwarded Task Note|Status Update|\[Task )/i.test(rawStatusNote);
+      const formattedReplyText = hasPrefix
+        ? rawStatusNote
+        : displayStatusForNote === 'Accepted'
+          ? `Acceptance Note: ${rawStatusNote}`
+          : displayStatusForNote === 'Declined'
+            ? `Decline Reason: ${rawStatusNote}`
+            : displayStatusForNote === 'Completed'
+              ? `Task Completion Note: ${rawStatusNote}`
+              : displayStatusForNote === 'Forwarded'
+                ? `Forwarded Task Note${forwardToName ? ` (to @${forwardToName})` : ''}: ${rawStatusNote}`
+                : `Status Update (${displayStatusForNote}): ${rawStatusNote}`;
+
       const replyId = 'reply-' + Math.random().toString(36).substring(2, 11);
       const newReply = {
         replyId,
         taskId: id,
         authorUid: req.user.uid,
         authorName: req.user.name || req.user.email,
-        text: note.trim(),
+        text: formattedReplyText,
+        statusStage: displayStatusForNote,
+        date: getSystemDateString(),
+        time: getSystemTimeString(),
         timestamp: new Date().toISOString()
       };
       await db.collection('tasks').doc(id).collection('taskreplies').doc(replyId).set(newReply);
@@ -565,8 +597,8 @@ router.put('/:id/status', async (req, res) => {
           TaskTitle: task.title || task.description,
           TaskId: id,
           AuthorName: req.user.name || req.user.email,
-          CommentText: note.trim().substring(0, 200),
-          InAppMessage: `${req.user.name} commented on task "${task.title}": "${note.trim().substring(0, 80)}"`
+          CommentText: formattedReplyText.substring(0, 200),
+          InAppMessage: `${req.user.name} updated task "${task.title}": "${formattedReplyText.substring(0, 80)}"`
         }, [commentRecipient], { relatedTaskId: id, skipInAppNotification: true });
       }
     }

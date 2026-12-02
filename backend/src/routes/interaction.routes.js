@@ -190,11 +190,18 @@ router.get('/my-tasks', async (req, res) => {
 router.put('/:id/task-status', async (req, res) => {
   try {
     const { id } = req.params;
-    const { mentionUid, status, forwardToUid, forwardToName, completionNote, completionDate } = req.body;
+    const { mentionUid, status, forwardToUid, forwardToName, completionNote, note, completionDate } = req.body;
 
     if (!mentionUid || !status) {
       return res.status(400).json({ error: 'mentionUid and status are required.' });
     }
+
+    const displayStatusEarly = (status === 'Accept' || status === 'accept' || status === 'in progress') ? 'Accepted' :
+                               (status === 'Decline' || status === 'decline') ? 'Declined' :
+                               (status === 'Complete' || status === 'completed') ? 'Completed' :
+                               (status === 'Forward' || status === 'forwarded') ? 'Forwarded' :
+                               status;
+    const rawStatusNote = String(completionNote || note || '').trim();
 
     const doc = await db.collection('interactions').doc(id).get();
     if (!doc.exists) return res.status(404).json({ error: 'Interaction not found.' });
@@ -230,7 +237,15 @@ router.put('/:id/task-status', async (req, res) => {
         }
 
         const updatedMention = { ...m, status };
-        if (completionNote !== undefined) {
+        if (rawStatusNote) {
+          updatedMention.statusNote = rawStatusNote;
+          updatedMention.comments = rawStatusNote;
+          if (displayStatusEarly === 'Completed') updatedMention.completionNote = rawStatusNote;
+          else if (displayStatusEarly === 'Accepted') updatedMention.acceptNote = rawStatusNote;
+          else if (displayStatusEarly === 'Declined') updatedMention.declineReason = rawStatusNote;
+          else if (displayStatusEarly === 'Forwarded') updatedMention.forwardReason = rawStatusNote;
+          else updatedMention.completionNote = rawStatusNote;
+        } else if (completionNote !== undefined) {
           updatedMention.completionNote = completionNote;
           updatedMention.comments = completionNote;
         }
@@ -304,6 +319,39 @@ router.put('/:id/task-status', async (req, res) => {
     }
 
     await db.collection('interactions').doc(id).update({ actionMentions });
+
+    // Persist every status-change note as a visible reply in Replies & Notes Updates
+    if (rawStatusNote) {
+      const hasPrefix = /^(Acceptance Note:|Decline Reason:|Task Completion Note:|Forwarded Task Note|Status Update|\[Task )/i.test(rawStatusNote);
+      const formattedReplyText = hasPrefix
+        ? rawStatusNote
+        : displayStatusEarly === 'Accepted'
+          ? `Acceptance Note: ${rawStatusNote}`
+          : displayStatusEarly === 'Declined'
+            ? `Decline Reason: ${rawStatusNote}`
+            : displayStatusEarly === 'Completed'
+              ? `Task Completion Note: ${rawStatusNote}`
+              : displayStatusEarly === 'Forwarded'
+                ? `Forwarded Task Note${forwardToName ? ` (to @${forwardToName})` : ''}: ${rawStatusNote}`
+                : `Status Update (${displayStatusEarly}): ${rawStatusNote}`;
+
+      try {
+        const replyId = 'reply-' + Math.random().toString(36).substring(2, 11);
+        await db.collection('interactions').doc(id).collection('replies').doc(replyId).set({
+          replyId,
+          interactionId: id,
+          authorUid: req.user.uid,
+          authorName: req.user.name || req.user.email,
+          text: formattedReplyText,
+          statusStage: displayStatusEarly,
+          date: getSystemDateString(),
+          time: getSystemTimeString(),
+          timestamp: new Date().toISOString()
+        });
+      } catch (replyErr) {
+        console.warn('[InteractionRoutes] Failed to save status-change reply:', replyErr.message);
+      }
+    }
 
     // Notify relevant users about task status update (Accepted, Declined, Completed, Forwarded)
     const displayStatus = (status === 'Accept' || status === 'accept' || status === 'in progress') ? 'Accepted' :
