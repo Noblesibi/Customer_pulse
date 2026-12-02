@@ -48,10 +48,21 @@ export default function RisksTab({ account, onToast, onRiskRulesUpdated, onRiskM
   const isAdmin = useMemo(() => {
     if (!user) return false;
     const role = String(user.role || user.userType || '').toLowerCase();
-    const uid = String(user.uid || user.id || '').toLowerCase();
-    const email = String(user.email || '').toLowerCase();
-    return role === 'admin' || uid === 'mock-admin-uid' || uid.includes('admin') || email.includes('admin');
+    return role === 'admin';
   }, [user]);
+
+  const isAccountOwner = useMemo(() => {
+    if (!user || !account) return false;
+    const uid = String(user.uid || user.id || '').trim();
+    const email = String(user.email || '').trim().toLowerCase();
+    const name = String(user.name || '').trim().toLowerCase();
+    if (uid && account.ownerId && String(account.ownerId).trim() === uid) return true;
+    if (email && account.ownerEmail && String(account.ownerEmail).trim().toLowerCase() === email) return true;
+    if (name && account.ownerName && String(account.ownerName).trim().toLowerCase() === name) return true;
+    return false;
+  }, [user, account]);
+
+  const canCustomizeRiskRules = isAdmin || isAccountOwner;
 
   // Live Database State
   const [risks, setRisks] = useState([]);
@@ -970,15 +981,17 @@ export default function RisksTab({ account, onToast, onRiskRulesUpdated, onRiskM
             Rule-based, AI-detected and manual risks. Overall risk level: <span className={`font-bold ${overallRiskLevel.color}`}>{overallRiskLevel.label}</span>
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowCustomizeRulesModal(true)}
-            className="px-3 py-1.5 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-semibold shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-600" />
-            Customize risk rules
-          </button>
-        </div>
+        {canCustomizeRiskRules && (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowCustomizeRulesModal(true)}
+              className="px-3 py-1.5 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-semibold shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-600" />
+              Customize risk rules
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. Top Summary Metrics (Compact) */}

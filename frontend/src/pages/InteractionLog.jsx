@@ -153,18 +153,19 @@ export default function InteractionLog() {
     const selectedUser = (staffList || []).find(s => s.uid === forwardToUid);
     if (!selectedUser) return;
 
-    const ok = await updateTaskStatus(task.interactionId, task.uid, newStatus, forwardReason.trim(), selectedUser.uid, selectedUser.name);
-    if (ok) {
-      if (forwardReason.trim() || forwardFile) {
-        let finalNote = `Forwarded Task Note: ${forwardReason.trim() || 'No note provided'}`;
-        if (forwardFile) {
-          const uploaded = await uploadFile(forwardFile);
-          if (uploaded && uploaded.url) {
-            finalNote += `\n\n📎 Attached: [${uploaded.name}](${uploaded.url})`;
-          }
-        }
-        await replyToInteraction(task.interactionId, finalNote);
+    let finalNote = forwardReason.trim()
+      ? `Forwarded Task Note (to @${selectedUser.name}): ${forwardReason.trim()}`
+      : '';
+    if (forwardFile) {
+      const uploaded = await uploadFile(forwardFile);
+      if (uploaded && uploaded.url) {
+        finalNote = (finalNote || `Forwarded Task Note (to @${selectedUser.name})`) + `\n\n📎 Attached: [${uploaded.name}](${uploaded.url})`;
       }
+    }
+
+    const ok = await updateTaskStatus(task.interactionId, task.uid, newStatus, finalNote, selectedUser.uid, selectedUser.name);
+    if (ok) {
+      await fetchReplies(task.interactionId);
       fetchActivityLogs();
       fetchInteractions();
     }
@@ -1153,12 +1154,22 @@ export default function InteractionLog() {
                             <span className="text-[10px] bg-primary/10 text-primary border border-primary/20 px-2.5 py-0.5 rounded-full font-extrabold">
                               {(() => {
                                 const fetched = repliesByInteraction[selectedLog.interactionId] || selectedLog.replies || [];
-                                const mentionsList = selectedLog.mentions || [];
+                                const mentionsList = selectedLog.actionMentions || selectedLog.mentions || [];
                                 const extraNotes = mentionsList.reduce((acc, m) => {
-                                  const nt = taskStatuses[`${selectedLog.interactionId}-${m.uid}-note`] || m.comments || m.completionNote;
-                                  if (nt && !fetched.some(r => (r.text || '').includes(nt))) {
-                                    acc.push({ replyId: `note-${m.uid}`, authorName: m.name || 'Staff Member', authorUid: m.uid, text: `Status Note: ${nt}`, timestamp: selectedLog.timestamp || new Date().toISOString() });
-                                  }
+                                  const candidates = [
+                                    m.acceptNote ? { label: `Acceptance Note: ${m.acceptNote}`, raw: m.acceptNote } : null,
+                                    m.forwardReason ? { label: `Forwarded Task Note${m.forwardedToName ? ` (to @${m.forwardedToName})` : ''}: ${m.forwardReason}`, raw: m.forwardReason } : null,
+                                    m.declineReason ? { label: `Decline Reason: ${m.declineReason}`, raw: m.declineReason } : null,
+                                    m.completionNote ? { label: `Task Completion Note: ${m.completionNote}`, raw: m.completionNote } : null,
+                                    (taskStatuses[`${selectedLog.interactionId}-${m.uid}-note`] || m.statusNote || m.comments)
+                                      ? { label: `Status Note (${m.status || 'Updated'}): ${taskStatuses[`${selectedLog.interactionId}-${m.uid}-note`] || m.statusNote || m.comments}`, raw: taskStatuses[`${selectedLog.interactionId}-${m.uid}-note`] || m.statusNote || m.comments }
+                                      : null
+                                  ].filter(Boolean);
+                                  candidates.forEach((c, cIdx) => {
+                                    if (c.raw && !fetched.some(r => (r.text || '').includes(c.raw)) && !acc.some(a => a.text.includes(c.raw))) {
+                                      acc.push({ replyId: `note-${m.uid}-${cIdx}`, authorName: m.name || 'Staff Member', authorUid: m.uid, text: c.label, timestamp: selectedLog.timestamp || new Date().toISOString() });
+                                    }
+                                  });
                                   return acc;
                                 }, []);
                                 const total = fetched.length + extraNotes.length;
@@ -1171,12 +1182,22 @@ export default function InteractionLog() {
                           <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1 min-h-[60px]">
                             {(() => {
                               const fetched = repliesByInteraction[selectedLog.interactionId] || selectedLog.replies || [];
-                              const mentionsList = selectedLog.mentions || [];
+                              const mentionsList = selectedLog.actionMentions || selectedLog.mentions || [];
                               const extraNotes = mentionsList.reduce((acc, m) => {
-                                const nt = taskStatuses[`${selectedLog.interactionId}-${m.uid}-note`] || m.comments || m.completionNote;
-                                if (nt && !fetched.some(r => (r.text || '').includes(nt))) {
-                                  acc.push({ replyId: `note-${m.uid}`, authorName: m.name || 'Staff Member', authorUid: m.uid, text: `Status Note: ${nt}`, timestamp: selectedLog.timestamp || new Date().toISOString() });
-                                }
+                                const candidates = [
+                                  m.acceptNote ? { label: `Acceptance Note: ${m.acceptNote}`, raw: m.acceptNote } : null,
+                                  m.forwardReason ? { label: `Forwarded Task Note${m.forwardedToName ? ` (to @${m.forwardedToName})` : ''}: ${m.forwardReason}`, raw: m.forwardReason } : null,
+                                  m.declineReason ? { label: `Decline Reason: ${m.declineReason}`, raw: m.declineReason } : null,
+                                  m.completionNote ? { label: `Task Completion Note: ${m.completionNote}`, raw: m.completionNote } : null,
+                                  (taskStatuses[`${selectedLog.interactionId}-${m.uid}-note`] || m.statusNote || m.comments)
+                                    ? { label: `Status Note (${m.status || 'Updated'}): ${taskStatuses[`${selectedLog.interactionId}-${m.uid}-note`] || m.statusNote || m.comments}`, raw: taskStatuses[`${selectedLog.interactionId}-${m.uid}-note`] || m.statusNote || m.comments }
+                                    : null
+                                ].filter(Boolean);
+                                candidates.forEach((c, cIdx) => {
+                                  if (c.raw && !fetched.some(r => (r.text || '').includes(c.raw)) && !acc.some(a => a.text.includes(c.raw))) {
+                                    acc.push({ replyId: `note-${m.uid}-${cIdx}`, authorName: m.name || 'Staff Member', authorUid: m.uid, text: c.label, timestamp: selectedLog.timestamp || new Date().toISOString() });
+                                  }
+                                });
                                 return acc;
                               }, []);
                                const repliesList = [...fetched, ...extraNotes];
@@ -1325,11 +1346,9 @@ export default function InteractionLog() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 const { task } = acceptModalState;
-                const ok = await updateTaskStatus(task.interactionId, task.uid, 'Accept');
+                const ok = await updateTaskStatus(task.interactionId, task.uid, 'Accept', acceptNote.trim());
                 if (ok) {
-                  if (acceptNote.trim()) {
-                    await replyToInteraction(task.interactionId, `Acceptance Note: ${acceptNote}`);
-                  }
+                  await fetchReplies(task.interactionId);
                   fetchInteractions();
                 }
                 updateTaskStatuses(prev => ({ ...prev, [`${task.interactionId}-${task.uid}`]: 'Accept', [`${task.interactionId}-${task.uid}-note`]: acceptNote.trim() }));
@@ -1396,18 +1415,16 @@ export default function InteractionLog() {
             <form onSubmit={async (e) => {
               e.preventDefault();
               const { task, newStatus } = completionModalState;
-              const ok = await updateTaskStatus(task.interactionId, task.uid, newStatus);
-              if (ok) {
-                if (completionNote.trim() || completionFile) {
-                  let finalNote = `Task Completion Note: ${completionNote.trim() || 'No note provided'}`;
-                  if (completionFile) {
-                    const uploaded = await uploadFile(completionFile);
-                    if (uploaded && uploaded.url) {
-                      finalNote += `\n\n📎 Attached: [${uploaded.name}](${uploaded.url})`;
-                    }
-                  }
-                  await replyToInteraction(task.interactionId, finalNote);
+              let finalNote = `Task Completion Note: ${completionNote.trim() || 'No note provided'}`;
+              if (completionFile) {
+                const uploaded = await uploadFile(completionFile);
+                if (uploaded && uploaded.url) {
+                  finalNote += `\n\n📎 Attached: [${uploaded.name}](${uploaded.url})`;
                 }
+              }
+              const ok = await updateTaskStatus(task.interactionId, task.uid, newStatus, finalNote);
+              if (ok) {
+                await fetchReplies(task.interactionId);
                 fetchInteractions();
               }
               updateTaskStatuses(prev => ({ ...prev, [`${task.interactionId}-${task.uid}`]: newStatus, [`${task.interactionId}-${task.uid}-note`]: completionNote.trim() }));
@@ -1550,11 +1567,9 @@ export default function InteractionLog() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 const { task } = declineModalState;
-                const ok = await updateTaskStatus(task.interactionId, task.uid, 'Decline');
+                const ok = await updateTaskStatus(task.interactionId, task.uid, 'Decline', declineReason.trim());
                 if (ok) {
-                  if (declineReason.trim()) {
-                    await replyToInteraction(task.interactionId, `Decline Reason: ${declineReason}`);
-                  }
+                  await fetchReplies(task.interactionId);
                   fetchInteractions();
                 }
                 updateTaskStatuses(prev => ({ ...prev, [`${task.interactionId}-${task.uid}`]: 'Decline', [`${task.interactionId}-${task.uid}-note`]: declineReason.trim() }));

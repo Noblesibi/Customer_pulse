@@ -697,7 +697,33 @@ router.get('/rules', async (req, res) => {
  */
 router.post('/rules', async (req, res) => {
   try {
-    const { rules } = req.body;
+    const { rules, accountId } = req.body;
+    const isAdmin = req.user?.role === 'Admin' || req.user?.userType === 'Admin';
+    if (!isAdmin) {
+      const uid = String(req.user?.uid || '').trim();
+      const email = String(req.user?.email || '').trim().toLowerCase();
+      const name = String(req.user?.name || '').trim().toLowerCase();
+      const matchesOwner = (acc) =>
+        Boolean(acc) && (
+          (uid && acc.ownerId && String(acc.ownerId).trim() === uid) ||
+          (email && acc.ownerEmail && String(acc.ownerEmail).trim().toLowerCase() === email) ||
+          (name && acc.ownerName && String(acc.ownerName).trim().toLowerCase() === name)
+        );
+
+      if (accountId) {
+        const accDoc = await db.collection('accounts').doc(accountId).get();
+        if (!accDoc.exists || !matchesOwner(accDoc.data())) {
+          return res.status(403).json({ error: 'Only Admins and this account\'s Owner can customize risk rules.' });
+        }
+      } else {
+        const accsSnap = await db.collection('accounts').get();
+        const ownsAny = accsSnap.docs.some(d => matchesOwner(d.data()));
+        if (!ownsAny) {
+          return res.status(403).json({ error: 'Only Admins and Account Owners can configure risk rules.' });
+        }
+      }
+    }
+
     if (Array.isArray(rules)) {
       for (const r of rules) {
         const id = r.id || `rule-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;

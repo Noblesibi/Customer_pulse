@@ -1663,6 +1663,32 @@ router.put('/:id/health-config', async (req, res) => {
     if (!config) return res.status(400).json({ error: 'Config object required' });
 
     const isGlobal = id === 'global';
+    const isAdmin = req.user?.role === 'Admin' || req.user?.userType === 'Admin';
+    if (!isAdmin) {
+      const uid = String(req.user?.uid || '').trim();
+      const email = String(req.user?.email || '').trim().toLowerCase();
+      const name = String(req.user?.name || '').trim().toLowerCase();
+      const matchesOwner = (acc) =>
+        Boolean(acc) && (
+          (uid && acc.ownerId && String(acc.ownerId).trim() === uid) ||
+          (email && acc.ownerEmail && String(acc.ownerEmail).trim().toLowerCase() === email) ||
+          (name && acc.ownerName && String(acc.ownerName).trim().toLowerCase() === name)
+        );
+
+      if (isGlobal) {
+        const accsSnap = await db.collection('accounts').get();
+        const ownsAny = accsSnap.docs.some(d => matchesOwner(d.data()));
+        if (!ownsAny) {
+          return res.status(403).json({ error: 'Only Admins and Account Owners can configure scoring rules.' });
+        }
+      } else {
+        const accDoc = await db.collection('accounts').doc(id).get();
+        if (!accDoc.exists || !matchesOwner(accDoc.data())) {
+          return res.status(403).json({ error: 'Only Admins and this account\'s Owner can customize scoring rules.' });
+        }
+      }
+    }
+
     await db.collection('healthscoreconfigs').doc(id).set({
       id,
       accountId: isGlobal ? null : id,

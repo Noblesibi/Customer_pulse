@@ -696,13 +696,9 @@ export default function AccountDetails() {
         );
 
         if (ok) {
-          if (note) {
-            let replyText = `[Task ${finalStatus}] Note: ${note}`;
-            if (selectedStaff) replyText = `[Task Forwarded to @${selectedStaff.name}] Note: ${note}`;
-            await replyToInteraction(interactionId, replyText);
-            const freshReplies = useStore.getState().repliesByInteraction[interactionId];
-            if (freshReplies) setModalReplies(freshReplies);
-          }
+          await fetchReplies(interactionId);
+          const freshReplies = useStore.getState().repliesByInteraction[interactionId];
+          if (freshReplies) setModalReplies(freshReplies);
 
           setSelectedActivityItem(prev => {
             if (!prev) return prev;
@@ -750,12 +746,8 @@ export default function AccountDetails() {
         );
 
         if (ok) {
-          if (note) {
-            let replyText = `[Task ${finalStatus}] Note: ${note}`;
-            if (selectedStaff) replyText = `[Task Forwarded to @${selectedStaff.name}] Note: ${note}`;
-            const added = await addStaffTaskReply(targetItem.taskId, replyText);
-            if (added) setModalReplies(prev => [...prev, added]);
-          }
+          const freshTaskReplies = await fetchStaffTaskReplies(targetItem.taskId);
+          if (Array.isArray(freshTaskReplies)) setModalReplies(freshTaskReplies);
 
           setSelectedActivityItem(prev => {
             if (!prev) return prev;
@@ -3373,7 +3365,8 @@ export default function AccountDetails() {
               // Compute combined replies
               const extraNotes = [];
               if (isTask) {
-                if (selectedActivityItem.acceptNote) {
+                const hasText = (prefix, raw) => modalReplies.some(r => (r.text || '').startsWith(prefix) || (raw && (r.text || '').includes(raw)));
+                if (selectedActivityItem.acceptNote && !hasText('Acceptance Note:', selectedActivityItem.acceptNote)) {
                   extraNotes.push({
                     replyId: 'note-accept',
                     authorName: selectedActivityItem.assignedToName || 'Assignee',
@@ -3382,7 +3375,16 @@ export default function AccountDetails() {
                     timestamp: selectedActivityItem.timestamp
                   });
                 }
-                if (selectedActivityItem.completionNote && !modalReplies.some(r => (r.text || '').startsWith('Task Completion Note:'))) {
+                if (selectedActivityItem.forwardReason && !hasText('Forwarded Task Note', selectedActivityItem.forwardReason)) {
+                  extraNotes.push({
+                    replyId: 'note-forward',
+                    authorName: selectedActivityItem.assignedToName || 'Assignee',
+                    authorUid: selectedActivityItem.assignedToUid,
+                    text: `Forwarded Task Note: ${selectedActivityItem.forwardReason}`,
+                    timestamp: selectedActivityItem.updatedAt || selectedActivityItem.timestamp
+                  });
+                }
+                if (selectedActivityItem.completionNote && !hasText('Task Completion Note:', selectedActivityItem.completionNote)) {
                   extraNotes.push({
                     replyId: 'note-complete',
                     authorName: selectedActivityItem.assignedToName || 'Assignee',
@@ -3391,13 +3393,22 @@ export default function AccountDetails() {
                     timestamp: selectedActivityItem.completionDate || selectedActivityItem.timestamp
                   });
                 }
-                if (selectedActivityItem.declineReason) {
+                if (selectedActivityItem.declineReason && !hasText('Decline Reason:', selectedActivityItem.declineReason)) {
                   extraNotes.push({
                     replyId: 'note-decline',
                     authorName: selectedActivityItem.assignedToName || 'Assignee',
                     authorUid: selectedActivityItem.assignedToUid,
                     text: `Decline Reason: ${selectedActivityItem.declineReason}`,
                     timestamp: selectedActivityItem.timestamp
+                  });
+                }
+                if (selectedActivityItem.statusNote && !hasText('Status Update', selectedActivityItem.statusNote) && !extraNotes.some(e => e.text.includes(selectedActivityItem.statusNote))) {
+                  extraNotes.push({
+                    replyId: 'note-status',
+                    authorName: selectedActivityItem.assignedToName || 'Assignee',
+                    authorUid: selectedActivityItem.assignedToUid,
+                    text: `Status Update (${selectedActivityItem.status || 'Updated'}): ${selectedActivityItem.statusNote}`,
+                    timestamp: selectedActivityItem.updatedAt || selectedActivityItem.timestamp
                   });
                 }
               }
