@@ -545,6 +545,27 @@ export default function GreetingsTab({ account }) {
     return type.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
   };
 
+  const getFestivalIcon = (item) => {
+    const title = String(item?.eventTitle || '').toLowerCase();
+    if (title.includes('christmas')) return '🎄';
+    if (title.includes('new year') || title.includes('4th of july')) return '🎆';
+    if (title.includes('diwali') || title.includes('deepavali')) return '🪔';
+    if (title.includes('eid') || title.includes('ramadan') || title.includes('milad') || title.includes('muharram')) return '🌙';
+    if (title.includes('holi')) return '🎨';
+    if (title.includes('onam')) return '🌸';
+    if (title.includes('pongal') || title.includes('sankranti') || title.includes('vishu') || title.includes('baisakhi') || title.includes('ugadi') || title.includes('harvest')) return '🌾';
+    if (title.includes('easter')) return '🐣';
+    if (title.includes('good friday')) return '✝️';
+    if (title.includes('science')) return '🔬';
+    if (title.includes('republic') || title.includes('independence')) return '🇮🇳';
+    if (title.includes('thanksgiving')) return '🦃';
+    if (title.includes('may day') || title.includes('workers')) return '🤝';
+    if (title.includes('raksha')) return '🎀';
+    if (title.includes('buddha') || title.includes('shivratri') || title.includes('janmashtami') || title.includes('ganesh') || title.includes('dussehra')) return '🪷';
+    const typeFound = EVENT_TYPES.find(t => t.value === item?.eventType);
+    return typeFound?.icon || '🎉';
+  };
+
   const getInitials = (name) => {
     if (!name) return '??';
     return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
@@ -979,7 +1000,7 @@ export default function GreetingsTab({ account }) {
                         <div className="flex gap-3">
                           {c.eventType === 'FESTIVAL' || c.eventType === 'HOLIDAY' ? (
                             <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center text-lg shrink-0 border border-orange-100 shadow-sm mt-0.5">
-                              🪔
+                              {getFestivalIcon(c)}
                             </div>
                           ) : (
                             <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold text-sm shrink-0 mt-0.5">
@@ -1118,7 +1139,7 @@ export default function GreetingsTab({ account }) {
                       <div className="flex gap-3">
                         {c.eventType === 'FESTIVAL' || c.eventType === 'HOLIDAY' ? (
                           <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center text-lg shrink-0 border border-orange-100 shadow-sm mt-0.5">
-                            🪔
+                            {getFestivalIcon(c)}
                           </div>
                         ) : (
                           <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold text-sm shrink-0 mt-0.5">
@@ -1169,7 +1190,7 @@ export default function GreetingsTab({ account }) {
                       <div className="flex items-center gap-3">
                         {c.eventType === 'FESTIVAL' || c.eventType === 'HOLIDAY' ? (
                           <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center text-lg shrink-0 border border-orange-100 shadow-sm">
-                            🪔
+                            {getFestivalIcon(c)}
                           </div>
                         ) : (
                           <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold text-sm shrink-0">
@@ -1271,7 +1292,7 @@ export default function GreetingsTab({ account }) {
                       <div className="flex items-center gap-3">
                         {c.eventType === 'FESTIVAL' || c.eventType === 'HOLIDAY' ? (
                           <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center text-lg shrink-0 border border-orange-100 shadow-sm">
-                            🪔
+                            {getFestivalIcon(c)}
                           </div>
                         ) : (
                           <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold text-sm shrink-0">
@@ -1320,7 +1341,7 @@ export default function GreetingsTab({ account }) {
                     <div key={c.id || c._id} className="bg-white rounded-xl p-4 flex justify-between items-center border border-gray-100 shadow-sm mb-4">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center text-lg shrink-0 border border-orange-100 shadow-sm">
-                          🪔
+                          {getFestivalIcon(c)}
                         </div>
                         <div>
                           <div className="font-bold text-gray-900 text-[15px] flex items-center gap-1.5 flex-wrap">
