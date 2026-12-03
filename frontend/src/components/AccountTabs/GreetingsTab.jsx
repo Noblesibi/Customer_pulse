@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import ReactDOM from 'react-dom';
 import DateInput from '../DateInput.jsx';
 import {
   ChevronDown,
@@ -82,6 +83,51 @@ export const validateFutureDateTime = (dateTimeStr) => {
 // Event Information Tooltip Component describing occasion details, timing, and evidence
 export function EventInfoTooltip({ item, accountName }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [coords, setCoords] = useState({ left: 16, top: 0, bottom: 0, placement: 'top' });
+  const triggerRef = useRef(null);
+  const closeTimerRef = useRef(null);
+
+  const computeCoords = () => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const tooltipW = Math.min(384, window.innerWidth - 32);
+    const left = Math.max(16, Math.min(rect.left - 12, window.innerWidth - tooltipW - 16));
+    const preferTop = rect.top > 300;
+    setCoords({
+      left,
+      top: rect.bottom + 8,
+      bottom: window.innerHeight - rect.top + 8,
+      placement: preferTop ? 'top' : 'bottom'
+    });
+  };
+
+  const openTooltip = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    computeCoords();
+    setIsOpen(true);
+  };
+
+  const scheduleClose = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => setIsOpen(false), 120);
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleScrollOrResize = () => computeCoords();
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   if (!item) return null;
 
@@ -133,12 +179,17 @@ export function EventInfoTooltip({ item, accountName }) {
   return (
     <div className="relative inline-flex items-center text-left">
       <button
+        ref={triggerRef}
         type="button"
-        onMouseEnter={() => setIsOpen(true)}
-        onMouseLeave={() => setIsOpen(false)}
+        onMouseEnter={openTooltip}
+        onMouseLeave={scheduleClose}
         onClick={(e) => {
           e.stopPropagation();
-          setIsOpen(prev => !prev);
+          if (isOpen) {
+            setIsOpen(false);
+          } else {
+            openTooltip();
+          }
         }}
         className="p-1 rounded-full text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer shrink-0"
         aria-label="View celebration details"
@@ -147,11 +198,17 @@ export function EventInfoTooltip({ item, accountName }) {
         <Info className="w-3.5 h-3.5" />
       </button>
 
-      {isOpen && (
+      {isOpen && typeof document !== 'undefined' && ReactDOM.createPortal(
         <div
-          className="absolute left-0 bottom-full mb-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] p-4 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700/80 z-50 animate-in fade-in zoom-in-95 duration-150 pointer-events-auto"
-          onMouseEnter={() => setIsOpen(true)}
-          onMouseLeave={() => setIsOpen(false)}
+          style={{
+            position: 'fixed',
+            left: `${coords.left}px`,
+            ...(coords.placement === 'top' ? { bottom: `${coords.bottom}px` } : { top: `${coords.top}px` }),
+            zIndex: 99999
+          }}
+          className="w-80 sm:w-96 max-w-[calc(100vw-2rem)] p-4 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700/80 animate-in fade-in zoom-in-95 duration-150 pointer-events-auto text-left"
+          onMouseEnter={openTooltip}
+          onMouseLeave={scheduleClose}
         >
           {/* Header */}
           <div className="flex items-start justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-700/80">
@@ -230,8 +287,13 @@ export function EventInfoTooltip({ item, accountName }) {
           </div>
 
           {/* Pointer triangle */}
-          <div className="absolute top-full left-4 -mt-1 border-4 border-transparent border-t-slate-900" />
-        </div>
+          {coords.placement === 'top' ? (
+            <div className="absolute top-full left-4 -mt-1 border-4 border-transparent border-t-slate-900" />
+          ) : (
+            <div className="absolute bottom-full left-4 -mb-1 border-4 border-transparent border-b-slate-900" />
+          )}
+        </div>,
+        document.body
       )}
     </div>
   );
